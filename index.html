@@ -302,7 +302,7 @@ const kindOf=c=>c.kind==='custom'?(c.strokes<0?'bonus':'yellow'):(c.kind||'yello
 const ptsLbl=c=>c.kind==='shot'?'SHOT':fmtPts(c.strokes);
 function getScore(p,h){const id=p+'__'+h;if(id in pend)return pend[id];const s=S.scores[id];return s?(+s.strokes||0):0}
 const isLocked=h=>!!(S.settings.locks&&S.settings.locks[h]);
-function canEditScore(p,h){if(!canWrite)return false;if(!isRef())return false;if(h&&isLocked(h))return false;return true}
+function canEditScore(p,h){if(!canWrite)return false;if(!isRef())return false;if(h&&isLocked(h))return false;return p===me}
 
 /* ---------- time / current hole ---------- */
 function timeline(){
@@ -558,7 +558,7 @@ function vScore(){
     h+=`<div class="card tcard" style="--tc:${t.color}"><div class="thead"><span>${esc(teamName(t))}</span><span class="${cnt?vsCls(sum):'muted'}">${cnt?fmtVs(sum):'-'}</span></div>${rows}</div>`;
   });
   if(!me)h+=`<div class="lockline">Tap “Who are you?” at the top to enter your team's sips.</div>`;
-  else if(isRef())h+=`<div class="lockline">Everyone is a ref: you can change any score until the hole is locked.</div>`;
+  else if(isRef())h+=`<div class="lockline">You can only enter your own score. Penalties and bonuses go in the Ref tab.</div>`;
   else h+=`<div class="lockline">Tap Who are you? and pick yourself to enter scores.</div>`;
   h+=`<div class="lockline">Count the sips it takes to finish the drink. Fewer is better.</div>`;
   return h;
@@ -663,7 +663,7 @@ document.addEventListener('change',e=>{const b=e.target.dataset&&e.target.datase
 
 function changeScore(p,hid,d){
   if(!me){whoPicker();return}
-  if(!canEditScore(p,hid)){toast(!canWrite?'View only':isLocked(hid)?'Hole locked. Unlock it in the Ref tab':'Pick yourself first');return}
+  if(!canEditScore(p,hid)){toast(!canWrite?'View only':isLocked(hid)?'Hole locked. Unlock it in the Ref tab':me?'You can only enter your own score':'Pick yourself first');return}
   const id=p+'__'+hid;let v=getScore(p,hid)+d;v=Math.max(0,Math.min(30,v));
   pend[id]=v;render();
   clearTimeout(timers[id]);
