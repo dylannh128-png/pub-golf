@@ -235,16 +235,18 @@ const ALLP=TEAMS.flatMap(t=>t.players);
 /* Firebase web config. Paste the firebaseConfig object from Firebase here. */
 const FIREBASE_CONFIG={apiKey:"AIzaSyC4ZAuPSMboAMWcMy-n3C9E3W2W7s9rkak",authDomain:"pub-golf-70240.firebaseapp.com",databaseURL:"https://pub-golf-70240-default-rtdb.europe-west1.firebasedatabase.app",projectId:"pub-golf-70240",storageBucket:"pub-golf-70240.firebasestorage.app",messagingSenderId:"725385799864",appId:"1:725385799864:web:aa107d34a59f58525fec4d"};
 const FB_VER='10.12.2';
-const ROOT='lpool/'; // data space for this crawl
-const RULES=["Boat race","Weak hand","No first names","Santa's little helper","Ice age","Game of categories","Handcuffed"];
+const ROOT='lpool2/'; // data space for this crawl
+const RULES=["Game of categories","Handcuffed","Boat race","Weak hand","Ice age","No first names","Santa's little helper"];
 const TEMPLATE=[
-  ['White Hart','23 Hope Street, Liverpool L1 9BQ','Pint of your choice',4,'12:00','12:25','Boat race'],
-  ['Shandon Bells','Liverpool city centre','Cocktail',3,'12:30','12:55','Weak hand'],
-  ['The Flute','35 Hardman Street, Liverpool L1 9AS','Shot through a straw',1,'13:00','13:25','No first names'],
-  ['Hope and Anchor','Maryland Street, Liverpool L1 9DE','Pint of your choice',4,'13:30','13:55',"Santa's little helper"],
+  ['Lime Kiln','Liverpool city centre','Pint',4,'12:00','12:25','Game of categories'],
+  ['The Vines','Liverpool city centre','Cider',3,'12:30','12:55','Handcuffed'],
+  ['White Hart','23 Hope Street, Liverpool L1 9BQ','Pint of your choice',4,'13:00','13:25','Boat race'],
+  ['Shandon Bells','Liverpool city centre','Cocktail',3,'13:30','13:55','Weak hand'],
   ['The Fly in the Loaf','13 Hardman Street, Liverpool L1 9AS','Double vodka',2,'14:00','14:25','Ice age'],
-  ['The Scholar','Leece Street, Liverpool','Double vodka',3,'14:30','14:55','Game of categories'],
-  ['The Dispensary','Renshaw Street, Liverpool','Cider',3,'15:00','15:30','Handcuffed']
+  ['The Flute','35 Hardman Street, Liverpool L1 9AS','Shot through a straw',1,'14:30','14:55','No first names'],
+  ['Hope and Anchor','Maryland Street, Liverpool L1 9DE','Pint of your choice',4,'15:00','15:25',"Santa's little helper"],
+  ['The Scholar','Leece Street, Liverpool','Double vodka',3,'15:30','15:55',''],
+  ['Disco Spoons','Liverpool city centre','Shot',1,'16:00','16:30','']
 ].map((r,i)=>({id:'h'+(i+1),pub:r[0],addr:r[1],drink:r[2],par:r[3],start:r[4],end:r[5],note:r[6]}));
 const PRESETS=[
   {k:'rule',label:'Naughty list (broke a rule)',s:1,kind:'yellow'},
