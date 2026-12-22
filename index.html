@@ -361,15 +361,16 @@ function handleErr(e){
 }
 function saveLocal(){ls.set('pgl_local',JSON.stringify(S))}
 let settingsLoaded=false,whFixDone=false;
-/* one-off: White Hart was played in mixed groups, so set those scores once and lock the hole */
+/* one-off: White Hart was played in mixed groups and scored per team: everyone on par, then a team call of -3 / 0 / +3. Fixed ids so it can't double up. */
 async function fixWhiteHart(){
   if(!fb||whFixDone||!settingsLoaded||!S.route||!S.route.length)return;
-  if(S.settings.fix_wh){whFixDone=true;return}
+  if(S.settings.fix_wh2){whFixDone=true;return}
   const H=S.route.find(h=>/white h(e)?art/i.test(h.pub||''));if(!H)return;
   whFixDone=true;
-  const par=+H.par||4,d={harley:-3,olly:-3,dylan:-3,tomd:-3,theo:0,adam:0,toby:0,calum:0,ben:3,joel:3,owen:3,kyle:3};
-  const up={};Object.entries(d).forEach(([p,x])=>{up[p+'__'+H.id]={player:p,hole:H.id,team:PT[p],strokes:Math.max(1,par+x),ts:Date.now()}});
-  try{await fb.update(R_('scores'),up);await fb.update(R_('settings'),{fix_wh:true,['locks/'+H.id]:true});toast('White Hart scores set and locked')}catch(e){whFixDone=false}
+  const par=+H.par||4,now=Date.now();
+  const up={};ALLP.forEach(p=>{up[p+'__'+H.id]={player:p,hole:H.id,team:PT[p],strokes:par,ts:now}});
+  const cards={};[['t1',-3],['t5',-3],['t4',3],['t6',3]].forEach(([t,x])=>{cards['wh_'+t]={team:t,player:'',strokes:x,label:'White Hart group result',kind:'custom',reason:'',hole:H.id,by:'',ts:now,dev:DEV}});
+  try{await fb.update(R_('scores'),up);await fb.update(R_('cards'),cards);await fb.update(R_('settings'),{fix_wh:true,fix_wh2:true,['locks/'+H.id]:true});toast('White Hart team scores set and locked')}catch(e){whFixDone=false}
 }
 const R_=p=>fb.ref(fb.db,p.startsWith('.info')?p:ROOT+p);
 
