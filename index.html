@@ -243,10 +243,10 @@ const TEMPLATE=[
   ['The Vines','Liverpool city centre','Cider',3,'12:30','12:55','Handcuffed'],
   ['White Hart','23 Hope Street, Liverpool L1 9BQ','Pint of your choice',4,'13:00','13:25','Boat race'],
   ['Shandon Bells','Liverpool city centre','Cocktail',3,'13:30','13:55','Weak hand'],
-  ['The Fly in the Loaf','13 Hardman Street, Liverpool L1 9AS','Double vodka',2,'14:00','14:25','Ice age'],
   ['The Flute','35 Hardman Street, Liverpool L1 9AS','Shot through a straw',1,'14:30','14:55','No first names'],
   ['Hope and Anchor','Maryland Street, Liverpool L1 9DE','Pint of your choice',4,'15:00','15:25',"Santa's little helper"],
   ['The Scholar','Leece Street, Liverpool','Double vodka',3,'15:30','15:55',''],
+  ['The Fly in the Loaf','13 Hardman Street, Liverpool L1 9AS','Double vodka',2,'14:00','14:25','Ice age'],
   ['Disco Spoons','Liverpool city centre','Shot',1,'16:00','16:30','']
 ].map((r,i)=>({id:'h'+(i+1),pub:r[0],addr:r[1],drink:r[2],par:r[3],start:r[4],end:r[5],note:r[6]}));
 const PRESETS=[
@@ -372,6 +372,17 @@ async function fixWhiteHart(){
   const cards={};[['t1',-3],['t5',-3],['t4',3],['t6',3]].forEach(([t,x])=>{cards['wh_'+t]={team:t,player:'',strokes:x,label:'White Hart group result',kind:'custom',reason:'',hole:H.id,by:'',ts:now,dev:DEV}});
   try{await fb.update(R_('scores'),up);await fb.update(R_('cards'),cards);await fb.update(R_('settings'),{fix_wh:true,fix_wh2:true,['locks/'+H.id]:true});toast('White Hart team scores set and locked')}catch(e){whFixDone=false}
 }
+let flyFixDone=false;
+/* one-off: move The Fly to pub 8, everything after it moves up one. Scores stay with their pub. */
+async function fixFly(){
+  if(!fb||flyFixDone||!settingsLoaded||!S.route||!S.route.length)return;
+  if(S.settings.fix_fly){flyFixDone=true;return}
+  const hs=S.route.slice();const i=hs.findIndex(h=>/\bfly\b/i.test(h.pub||''));if(i<0){flyFixDone=true;return}
+  flyFixDone=true;
+  const fly=hs.splice(i,1)[0];hs.splice(Math.min(7,hs.length),0,fly);
+  const patch={fix_fly:true};if(S.settings.cur===fly.id&&hs[i])patch.cur=hs[i].id;
+  try{await fb.set(R_('route'),{holes:hs,ts:Date.now()});await fb.update(R_('settings'),patch);toast('Route updated: The Fly is now pub 8')}catch(e){flyFixDone=false}
+}
 const R_=p=>fb.ref(fb.db,p.startsWith('.info')?p:ROOT+p);
 
 const backend={
@@ -402,8 +413,8 @@ function subscribe(){
     const v=s.val();routeLoaded=true;clearTimeout(loadTimer);
     let hs=v&&v.holes?(Array.isArray(v.holes)?v.holes:Object.values(v.holes)):null;
     if(!hs){hs=JSON.parse(JSON.stringify(TEMPLATE));fb.set(R_('route'),{holes:hs,ts:Date.now()}).catch(()=>{})}
-    S.route=hs.filter(Boolean);render();fixWhiteHart()},onErr);
-  fb.onValue(R_('settings'),s=>{S.settings=s.val()||{};settingsLoaded=true;render();fixWhiteHart()},onErr);
+    S.route=hs.filter(Boolean);render();fixWhiteHart();fixFly()},onErr);
+  fb.onValue(R_('settings'),s=>{S.settings=s.val()||{};settingsLoaded=true;render();fixWhiteHart();fixFly()},onErr);
   fb.onValue(R_('scores'),s=>{S.scores=s.val()||{};render()},onErr);
   fb.onValue(R_('cards'),s=>{
     const o=s.val()||{};
