@@ -247,7 +247,10 @@ const TEMPLATE=[
   ['Hope and Anchor','Maryland Street, Liverpool L1 9DE','Pint of your choice',4,'15:00','15:25',"Santa's little helper"],
   ['The Scholar','Leece Street, Liverpool','Double vodka',3,'15:30','15:55',''],
   ['The Fly in the Loaf','13 Hardman Street, Liverpool L1 9AS','Double vodka',2,'14:00','14:25','Ice age'],
-  ['Disco Spoons','Liverpool city centre','Shot',1,'16:00','16:30','']
+  ['Disco Spoons','Liverpool city centre','Shot',1,'16:00','16:30',''],
+  ['Pub 1 (TBC)','Liverpool city centre','TBC',3,'','',''],
+  ['Pub 2 (TBC)','Liverpool city centre','TBC',3,'','',''],
+  ['Pub 3 (TBC)','Liverpool city centre','TBC',3,'','','']
 ].map((r,i)=>({id:'h'+(i+1),pub:r[0],addr:r[1],drink:r[2],par:r[3],start:r[4],end:r[5],note:r[6]}));
 const PRESETS=[
   {k:'rule',label:'Naughty list (broke a rule)',s:1,kind:'yellow'},
@@ -383,6 +386,17 @@ async function fixFly(){
   const patch={fix_fly:true};if(S.settings.cur===fly.id&&hs[i])patch.cur=hs[i].id;
   try{await fb.set(R_('route'),{holes:hs,ts:Date.now()});await fb.update(R_('settings'),patch);toast('Route updated: The Fly is now pub 8')}catch(e){flyFixDone=false}
 }
+let extraFixDone=false;
+/* one-off: add three placeholder pubs on the end (12 holes). Names get filled in later in the app. */
+async function fixExtra(){
+  if(!fb||extraFixDone||!settingsLoaded||!S.route||!S.route.length)return;
+  if(S.settings.fix_extra){extraFixDone=true;return}
+  if(!S.settings.fix_fly)return; // let the Fly move land first
+  extraFixDone=true;
+  const hs=S.route.slice();
+  [['x1','Pub 1 (TBC)'],['x2','Pub 2 (TBC)'],['x3','Pub 3 (TBC)']].forEach(([id,pub])=>{if(!hs.some(h=>h.id===id))hs.push({id,pub,addr:'Liverpool city centre',drink:'TBC',par:3,start:'',end:'',note:''})});
+  try{await fb.set(R_('route'),{holes:hs,ts:Date.now()});await fb.update(R_('settings'),{fix_extra:true});toast('3 extra pubs added. Edit names in the Route tab')}catch(e){extraFixDone=false}
+}
 const R_=p=>fb.ref(fb.db,p.startsWith('.info')?p:ROOT+p);
 
 const backend={
@@ -413,8 +427,8 @@ function subscribe(){
     const v=s.val();routeLoaded=true;clearTimeout(loadTimer);
     let hs=v&&v.holes?(Array.isArray(v.holes)?v.holes:Object.values(v.holes)):null;
     if(!hs){hs=JSON.parse(JSON.stringify(TEMPLATE));fb.set(R_('route'),{holes:hs,ts:Date.now()}).catch(()=>{})}
-    S.route=hs.filter(Boolean);render();fixWhiteHart();fixFly()},onErr);
-  fb.onValue(R_('settings'),s=>{S.settings=s.val()||{};settingsLoaded=true;render();fixWhiteHart();fixFly()},onErr);
+    S.route=hs.filter(Boolean);render();fixWhiteHart();fixFly();fixExtra()},onErr);
+  fb.onValue(R_('settings'),s=>{S.settings=s.val()||{};settingsLoaded=true;render();fixWhiteHart();fixFly();fixExtra()},onErr);
   fb.onValue(R_('scores'),s=>{S.scores=s.val()||{};render()},onErr);
   fb.onValue(R_('cards'),s=>{
     const o=s.val()||{};
