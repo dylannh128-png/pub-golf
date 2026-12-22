@@ -360,6 +360,17 @@ function handleErr(e){
   else toast('Connection blip. Try again.');
 }
 function saveLocal(){ls.set('pgl_local',JSON.stringify(S))}
+let settingsLoaded=false,whFixDone=false;
+/* one-off: White Hart was played in mixed groups, so set those scores once and lock the hole */
+async function fixWhiteHart(){
+  if(!fb||whFixDone||!settingsLoaded||!S.route||!S.route.length)return;
+  if(S.settings.fix_wh){whFixDone=true;return}
+  const H=S.route.find(h=>/white h(e)?art/i.test(h.pub||''));if(!H)return;
+  whFixDone=true;
+  const par=+H.par||4,d={harley:-3,olly:-3,dylan:-3,tomd:-3,theo:0,adam:0,toby:0,calum:0,ben:3,joel:3,owen:3,kyle:3};
+  const up={};Object.entries(d).forEach(([p,x])=>{up[p+'__'+H.id]={player:p,hole:H.id,team:PT[p],strokes:Math.max(1,par+x),ts:Date.now()}});
+  try{await fb.update(R_('scores'),up);await fb.update(R_('settings'),{fix_wh:true,['locks/'+H.id]:true});toast('White Hart scores set and locked')}catch(e){whFixDone=false}
+}
 const R_=p=>fb.ref(fb.db,p.startsWith('.info')?p:ROOT+p);
 
 const backend={
@@ -390,8 +401,8 @@ function subscribe(){
     const v=s.val();routeLoaded=true;clearTimeout(loadTimer);
     let hs=v&&v.holes?(Array.isArray(v.holes)?v.holes:Object.values(v.holes)):null;
     if(!hs){hs=JSON.parse(JSON.stringify(TEMPLATE));fb.set(R_('route'),{holes:hs,ts:Date.now()}).catch(()=>{})}
-    S.route=hs.filter(Boolean);render()},onErr);
-  fb.onValue(R_('settings'),s=>{S.settings=s.val()||{};render()},onErr);
+    S.route=hs.filter(Boolean);render();fixWhiteHart()},onErr);
+  fb.onValue(R_('settings'),s=>{S.settings=s.val()||{};settingsLoaded=true;render();fixWhiteHart()},onErr);
   fb.onValue(R_('scores'),s=>{S.scores=s.val()||{};render()},onErr);
   fb.onValue(R_('cards'),s=>{
     const o=s.val()||{};
