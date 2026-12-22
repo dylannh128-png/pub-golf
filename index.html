@@ -227,9 +227,10 @@ const TEAMS=[
   {id:'t2',players:['theo','adam'],color:'#4fd1c5'},
   {id:'t3',players:['calum','toby'],color:'#f472b6'},
   {id:'t4',players:['ben','joel'],color:'#60a5fa'},
-  {id:'t5',players:['dylan','tomd'],color:'#a78bfa'}
+  {id:'t5',players:['dylan','tomd'],color:'#a78bfa'},
+  {id:'t6',players:['owen','kyle'],color:'#fb923c'}
 ];
-const NAMES={harley:'Harley',olly:'Olly',theo:'Theo',adam:'Adam',calum:'Calum',toby:'Toby',ben:'Ben',joel:'Joel',dylan:'Dylan',tomd:'Tom D',owen:'Owen'};
+const NAMES={harley:'Harley',olly:'Olly',theo:'Theo',adam:'Adam',calum:'Calum',toby:'Toby',ben:'Ben',joel:'Joel',dylan:'Dylan',tomd:'Tom D',owen:'Owen',kyle:'Kyle'};
 const PT={};TEAMS.forEach(t=>t.players.forEach(p=>PT[p]=t.id));
 const ALLP=TEAMS.flatMap(t=>t.players);
 /* Firebase web config. Paste the firebaseConfig object from Firebase here. */
@@ -280,7 +281,7 @@ const S={route:null,settings:{},scores:{},cards:{},notes:{}};
 let mode='connecting'; // connecting | live | stale | local | error
 let canWrite=true;
 let fb=null; // {db, ref, set, remove, push, update, onValue}
-let me=ls.get('pgl_me')||'';if(me&&me!=='owen'&&!ALLP.includes(me))me='';
+let me=ls.get('pgl_me')||'';if(me&&!ALLP.includes(me))me='';
 let refOK=ls.get('pgl_ref')==='1';
 let tab=(location.hash||'').slice(1)||'board';
 if(!['board','score','route','ref'].includes(tab))tab='board';
@@ -292,7 +293,7 @@ let tn={};
 let pendingRender=false;
 
 const holes=()=>S.route||[];
-const isRef=()=>me==='owen'&&refOK;
+const isRef=()=>!!(me&&PT[me]); // everyone is a referee
 const teamOf=id=>TEAMS.find(t=>t.id===id);
 const teamName=t=>(S.settings.teamNames&&S.settings.teamNames[t.id])||t.players.map(p=>NAMES[p]).join(', ').replace(/, ([^,]*)$/,' & $1');
 const cardsList=()=>Object.entries(S.cards).map(([id,c])=>({id,...c})).sort((a,b)=>(b.ts||0)-(a.ts||0));
@@ -301,7 +302,7 @@ const kindOf=c=>c.kind==='custom'?(c.strokes<0?'bonus':'yellow'):(c.kind||'yello
 const ptsLbl=c=>c.kind==='shot'?'SHOT':fmtPts(c.strokes);
 function getScore(p,h){const id=p+'__'+h;if(id in pend)return pend[id];const s=S.scores[id];return s?(+s.strokes||0):0}
 const isLocked=h=>!!(S.settings.locks&&S.settings.locks[h]);
-function canEditScore(p,h){if(!canWrite)return false;if(isRef())return true;if(h&&isLocked(h))return false;return !!(me&&PT[me]&&PT[me]===PT[p])}
+function canEditScore(p,h){if(!canWrite)return false;if(!isRef())return false;if(h&&isLocked(h))return false;return true}
 
 /* ---------- time / current hole ---------- */
 function timeline(){
@@ -435,7 +436,7 @@ function showCall(c){
 }
 function showNote(n){
   const o=$('#overlay');o.className='show note';
-  o.innerHTML=`<div class="callcard"><div class="calltop">📣 Owen says</div><div class="callwho" style="font-size:24px">${esc(n.text)}</div><small>Tap to close</small></div>`;
+  o.innerHTML=`<div class="callcard"><div class="calltop">📣 ${n.by&&NAMES[n.by]?esc(NAMES[n.by])+' says':'Announcement'}</div><div class="callwho" style="font-size:24px">${esc(n.text)}</div><small>Tap to close</small></div>`;
   try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}
   clearTimeout(showCall._t);showCall._t=setTimeout(closeOv,6000);
 }
@@ -458,21 +459,7 @@ function ask({title,text='',input=false,type='text',placeholder='',ok='OK',dange
 function whoPicker(){
   openModal(`<h3>Who's this?</h3><p>Pick yourself so you can enter your team's scores.</p>
   ${TEAMS.map(t=>`<div class="lbl">${esc(teamName(t))}</div><div class="whogrid">${t.players.map(p=>`<button style="--tc:${t.color}" data-act="pick" data-p="${p}">${NAMES[p]}</button>`).join('')}</div>`).join('')}
-  <div class="row" style="margin-top:6px"><button class="btn grow" data-act="pick" data-p="owen">🟨 Owen (referee)</button><button class="btn ghost grow" data-act="pick" data-p="">Just watching</button></div>`);
-}
-async function refLogin(){
-  const pin=S.settings.refPin;
-  if(!pin){
-    const v=await ask({title:'Set the referee PIN',text:'First time in. Choose a PIN (4+ digits) so only Owen can make calls.',input:true,type:'pin',placeholder:'New PIN',ok:'Set PIN'});
-    if(!v)return false;
-    if(!/^\d{4,8}$/.test(v)){toast('Use 4 to 8 digits');return false}
-    try{await backend.saveSettings({refPin:v})}catch(e){return false}
-  }else{
-    const v=await ask({title:'Referee PIN',text:'Enter Owen\'s PIN to unlock the ref tools.',input:true,type:'pin',placeholder:'PIN',ok:'Unlock'});
-    if(v==null)return false;
-    if(v!==String(pin)){toast('Wrong PIN. Nice try.');return false}
-  }
-  me='owen';refOK=true;ls.set('pgl_me','owen');ls.set('pgl_ref','1');toast('Ref tools unlocked');return true;
+  <div class="row" style="margin-top:6px"><button class="btn ghost grow" data-act="pick" data-p="">Just watching</button></div>`);
 }
 
 /* ---------- render ---------- */
@@ -491,14 +478,14 @@ document.addEventListener('focusout',()=>setTimeout(()=>{const ae=document.activ
 function renderHeader(){
   const m={connecting:['wait','Connecting'],live:['live','Live · synced'],stale:['wait','Offline, will sync later'],local:['','This phone only'],error:['err','Sync lost']}[mode]||['',''];
   $('#sync').innerHTML=`<i class="dot ${m[0]}"></i>${m[1]}`;
-  $('#mebtn').textContent=me?(me==='owen'?(refOK?'🟨 Owen (ref)':'Owen (locked)'):'👤 '+NAMES[me]):'Who are you?';
+  $('#mebtn').textContent=me?'👤 '+NAMES[me]:'Who are you?';
 }
 let lastCur=null;
 function renderNow(){
   const w=where();const el=$('#now');let h='';
   const hs=holes();
   if(S.route===null){h=`<div class="nowcard"><div class="nowlbl">Loading</div><div class="nowmain">Fetching the course…</div></div>`}
-  else if(w.state==='none'){h=`<div class="nowcard"><div class="nowlbl">No route yet</div><div class="nowmain">Owen can add the pubs in Route</div></div>`}
+  else if(w.state==='none'){h=`<div class="nowcard"><div class="nowlbl">No route yet</div><div class="nowmain">Anyone can add the pubs in Route</div></div>`}
   else if(w.state==='untimed'){h=`<div class="nowcard"><div class="nowlbl">${hs.length} holes</div><div class="nowmain">Add start times in Route to get a live clock</div></div>`}
   else if(w.state==='before'){h=`<div class="nowcard"><div class="nowlbl">Tee off · Hole 1</div><div class="nowmain">${esc(w.next.pub)}</div><div class="nowsub">${esc(w.next.drink)} · par ${+w.next.par||0} · starts ${esc(w.next.start)}</div><div class="nowtime"><b>${fmtLeft(w.left)}</b><small>to go</small></div></div>`}
   else if(w.state==='during'){const nx=hs[w.idx+1];h=`<div class="nowcard"><div class="nowlbl">Now playing · Hole ${w.idx+1}</div><div class="nowmain" >${esc(w.cur.pub)}</div><div class="nowsub">${esc(w.cur.drink)} · par ${+w.cur.par||0}</div>${w.cur.note?`<div class="nowsub" style="color:#f6dc9a">📜 ${esc(w.cur.note)}</div>`:''}${nx?`<div class="nowsub">Next: ${esc(nx.pub)} at ${esc(nx.start)}</div>`:''}<div class="nowtime"><b>${fmtLeft(w.left)}</b><small>${nx?'till we move':'till the end'}</small></div><div class="bar"><i style="width:${Math.min(100,Math.max(0,w.frac*100)).toFixed(1)}%"></i></div></div>`}
@@ -545,15 +532,15 @@ function vBoard(){
 }
 function feedHTML(n){
   const items=[...cardsList().map(c=>({t:'c',ts:c.ts,c})),...notesList().map(x=>({t:'n',ts:x.ts,x}))].sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,n);
-  if(!items.length)return`<div class="card empty"><b>All quiet</b>No calls from Owen yet.</div>`;
+  if(!items.length)return`<div class="card empty"><b>All quiet</b>No calls yet.</div>`;
   return`<div class="card" style="padding:2px 14px"><ul class="feed">${items.map(it=>{
-    if(it.t==='n')return`<li><div class="ficon">📣</div><div class="grow"><b>Owen:</b> ${esc(it.x.text)}</div><div class="fwhen">${ago(it.ts)}</div></li>`;
+    if(it.t==='n')return`<li><div class="ficon">📣</div><div class="grow"><b>${it.x.by&&NAMES[it.x.by]?esc(NAMES[it.x.by]):'Announcement'}:</b> ${esc(it.x.text)}</div><div class="fwhen">${ago(it.ts)}</div></li>`;
     const c=it.c,k=kindOf(c),t=teamOf(c.team);const hi=holes().findIndex(h=>h.id===c.hole);
     const who=c.player?NAMES[c.player]:(t?teamName(t)+' (team)':'?');
     return`<li><div class="ficon ${k}">${k==='shot'?'🥃':k==='bonus'?'⭐':''}</div><div class="grow"><b>${esc(who)}</b> ${esc(c.label)} <span class="pts ${k}">${ptsLbl(c)}</span>${c.reason?`<div class="muted small">“${esc(c.reason)}”</div>`:''}${hi>=0?`<div class="muted small">Hole ${hi+1}</div>`:''}</div><div class="fwhen">${ago(c.ts)}</div></li>`;
   }).join('')}</ul></div>`;
 }
-function emptyRoute(){return`<div class="card empty" style="margin-top:14px"><b>No route yet</b>${isRef()?`<button class="btn primary" style="margin-top:10px" data-act="tmpl">Load the route</button>`:'Owen needs to add the pubs first.'}</div>`}
+function emptyRoute(){return`<div class="card empty" style="margin-top:14px"><b>No route yet</b>${isRef()?`<button class="btn primary" style="margin-top:10px" data-act="tmpl">Load the route</button>`:'Pick yourself first, then load the route.'}</div>`}
 
 function vScore(){
   const hs=holes();
@@ -565,7 +552,7 @@ function vScore(){
   const cur=curHoleId();
   h+=`<div class="holes">${hs.map((x,i)=>{const done=ALLP.every(p=>getScore(p,x.id)>0);return`<button class="hchip ${x.id===selHole?'sel':''} ${done?'done':''} ${x.id===cur?'cur':''}" data-act="hole" data-h="${x.id}">${i+1}<small>${isLocked(x.id)?'🔒':done?'✓':'par '+(+x.par||0)}</small></button>`}).join('')}</div>`;
   const hi=hs.findIndex(x=>x.id===selHole);const H=hs[hi];const par=+H.par||0;
-  h+=`<div class="card" style="margin-top:8px"><div class="hhead"><div class="grow"><div class="nowlbl">Hole ${hi+1}${H.start?' · '+esc(H.start):''}</div><h3>${esc(H.pub)}</h3><div class="muted small">${esc(H.drink)}</div></div><div class="parpill"><small>PAR</small>${par}</div></div>${H.note?`<div class="hrule">📜 Hole rule: ${esc(H.note)}</div>`:''}${isRef()?`<button class="btn full" style="margin-top:10px" data-act="lockh" data-h="${H.id}">${isLocked(H.id)?'🔓 Unlock this hole':'🔒 Lock this hole'}</button>`:isLocked(H.id)?`<div class="lockline">🔒 Scores on this hole are locked by Owen.</div>`:''}</div>`;
+  h+=`<div class="card" style="margin-top:8px"><div class="hhead"><div class="grow"><div class="nowlbl">Hole ${hi+1}${H.start?' · '+esc(H.start):''}</div><h3>${esc(H.pub)}</h3><div class="muted small">${esc(H.drink)}</div></div><div class="parpill"><small>PAR</small>${par}</div></div>${H.note?`<div class="hrule">📜 Hole rule: ${esc(H.note)}</div>`:''}${isRef()?`<button class="btn full" style="margin-top:10px" data-act="lockh" data-h="${H.id}">${isLocked(H.id)?'🔓 Unlock this hole':'🔒 Lock this hole'}</button>`:isLocked(H.id)?`<div class="lockline">🔒 Scores on this hole are locked. Unlock it in the Ref tab to change them.</div>`:''}</div>`;
   const myT=PT[me];
   const order=[...TEAMS].sort((a,b)=>(a.id===myT?-1:b.id===myT?1:0));
   order.forEach(t=>{
@@ -575,8 +562,8 @@ function vScore(){
     h+=`<div class="card tcard" style="--tc:${t.color}"><div class="thead"><span>${esc(teamName(t))}</span><span class="${cnt?vsCls(sum):'muted'}">${cnt?fmtVs(sum):'-'}</span></div>${rows}</div>`;
   });
   if(!me)h+=`<div class="lockline">Tap “Who are you?” at the top to enter your team's sips.</div>`;
-  else if(isRef())h+=`<div class="lockline">Ref mode: you can change anyone's score, even on locked holes.</div>`;
-  else if(me!=='owen')h+=`<div class="lockline">You can edit your own team until Owen locks the hole.</div>`;
+  else if(isRef())h+=`<div class="lockline">Everyone is a ref: you can change any score until the hole is locked.</div>`;
+  else h+=`<div class="lockline">Tap Who are you? and pick yourself to enter scores.</div>`;
   h+=`<div class="lockline">Count the sips it takes to finish the drink. Fewer is better.</div>`;
   return h;
 }
@@ -637,7 +624,7 @@ function editRouteHTML(){
 function vRef(){
   let h=banners();
   if(!isRef()){
-    return h+`<div class="card empty" style="margin-top:14px"><div style="font-size:42px">🟨</div><b>Referee only</b>This is Owen's area for bookings, penalties and announcements.<br><button class="btn primary" style="margin-top:14px" data-act="unlock">I'm Owen, unlock</button></div><h2>Recent calls</h2>${feedHTML(30)}`;
+    return h+`<div class="card empty" style="margin-top:14px"><div style="font-size:42px">🟨</div><b>Everyone's a ref</b>Pick yourself to log penalties, bonuses and announcements.<br><button class="btn primary" style="margin-top:14px" data-act="unlock">Who are you?</button></div><h2>Recent calls</h2>${feedHTML(30)}`;
   }
   const hs=holes();const t=teamOf(refForm.team);
   const pr=PRESETS.find(p=>p.k===refForm.preset)||PRESETS[0];
@@ -645,7 +632,7 @@ function vRef(){
   h+=`<h2>Make a call</h2><div class="card">
     <div class="lbl">Team</div><div class="pick">${TEAMS.map(x=>`<button class="${x.id===refForm.team?'on':''}" data-act="rft" data-v="${x.id}" style="${x.id===refForm.team?'':'border-color:'+x.color}">${esc(teamName(x))}</button>`).join('')}</div>
     <div class="lbl">Who</div><div class="pick">${t.players.map(p=>`<button class="${refForm.player===p?'on':''}" data-act="rfp" data-v="${p}">${NAMES[p]}</button>`).join('')}<button class="${refForm.player===''?'on':''}" data-act="rfp" data-v="">Whole team</button></div>
-    <div class="lockline" style="margin:10px 0 0">Naughty list = +1, or a shot if Owen or the group says so.</div><div class="lbl">Call</div><div class="pgrid">${PRESETS.map(p=>`<button class="${p.k===refForm.preset?'on':''}" data-act="rfk" data-v="${p.k}"><span>${p.label}</span>${p.s!=null?`<span class="pts ${p.kind}">${p.kind==='shot'?'🥃':fmtPts(p.s)}</span>`:'<span class="pts custom">±</span>'}</button>`).join('')}</div>
+    <div class="lockline" style="margin:10px 0 0">Naughty list = +1, or a shot if the group says so.</div><div class="lbl">Call</div><div class="pgrid">${PRESETS.map(p=>`<button class="${p.k===refForm.preset?'on':''}" data-act="rfk" data-v="${p.k}"><span>${p.label}</span>${p.s!=null?`<span class="pts ${p.kind}">${p.kind==='shot'?'🥃':fmtPts(p.s)}</span>`:'<span class="pts custom">±</span>'}</button>`).join('')}</div>
     ${pr.k==='rule'||pr.k==='shot'?(()=>{const hr=(holes().find(x=>x.id===(refForm.hole||curId))||{}).note||'';const sel=refForm.rule||(RULES.includes(hr)?hr:'');return`<div class="lbl">Which rule</div><div class="pick">${RULES.map((r,i)=>`<button class="${sel===r?'on':''}" data-act="rfr" data-i="${i}">${esc(r)}</button>`).join('')}</div>`})():''}
     ${pr.k==='custom'?`<div class="lbl">Strokes (negative for a bonus)</div><input data-bind="rf.custom" type="number" inputmode="numeric" value="${esc(refForm.custom)}">`:''}
     <div class="lbl">Hole</div><select data-bind="rf.hole"><option value="">Current hole${curId?' ('+(hs.findIndex(x=>x.id===curId)+1)+')':''}</option>${hs.map((x,i)=>`<option value="${x.id}" ${refForm.hole===x.id?'selected':''}>Hole ${i+1} · ${esc(x.pub)}</option>`).join('')}</select>
@@ -656,7 +643,7 @@ function vRef(){
     <div class="row" style="margin-top:10px"><input data-bind="ann.text" value="${esc(ann.text)}" placeholder="Custom message"><button class="btn primary" data-act="anns">Send</button></div>
     <div class="lockline">Pops up on every open phone.</div></div>`;
   const nLocked=hs.filter(x=>isLocked(x.id)).length;
-  h+=`<h2>Score locks <span class="muted" style="letter-spacing:0;text-transform:none;font-size:13px">${nLocked}/${hs.length} locked</span></h2><div class="card"><div class="pick">${hs.map((x,i)=>`<button class="${isLocked(x.id)?'on':''}" data-act="lockh" data-h="${x.id}">${isLocked(x.id)?'🔒':'🔓'} ${i+1}</button>`).join('')}</div><div class="row" style="margin-top:10px"><button class="btn sm grow" data-act="lockall" data-v="1">🔒 Lock all</button><button class="btn sm grow" data-act="lockall" data-v="0">🔓 Unlock all</button></div><div class="lockline">Locked holes can only be changed by you. To change a score, open Scores, pick the hole and use + or −.</div></div>`;
+  h+=`<h2>Score locks <span class="muted" style="letter-spacing:0;text-transform:none;font-size:13px">${nLocked}/${hs.length} locked</span></h2><div class="card"><div class="pick">${hs.map((x,i)=>`<button class="${isLocked(x.id)?'on':''}" data-act="lockh" data-h="${x.id}">${isLocked(x.id)?'🔒':'🔓'} ${i+1}</button>`).join('')}</div><div class="row" style="margin-top:10px"><button class="btn sm grow" data-act="lockall" data-v="1">🔒 Lock all</button><button class="btn sm grow" data-act="lockall" data-v="0">🔓 Unlock all</button></div><div class="lockline">Locked holes can't be changed by anyone until someone unlocks them here.</div></div>`;
   const cl=cardsList();
   h+=`<h2>Calls made <span class="muted" style="letter-spacing:0;text-transform:none;font-size:13px">${cl.length}</span></h2>`;
   if(!cl.length)h+=`<div class="card empty">No calls yet.</div>`;
@@ -664,7 +651,7 @@ function vRef(){
   const nl=notesList();
   if(nl.length)h+=`<h2>Announcements</h2><div class="card" style="padding:2px 14px"><ul class="feed">${nl.map(n=>`<li><div class="ficon">📣</div><div class="grow">${esc(n.text)}<div class="muted small">${ago(n.ts)}</div></div><button class="btn sm ghost" data-act="ndel" data-id="${n.id}">Delete</button></li>`).join('')}</ul></div>`;
   h+=`<h2>Team names</h2><div class="card">${TEAMS.map(x=>`<div class="lbl">${x.players.map(p=>NAMES[p]).join(', ')}</div><input data-bind="tn.${x.id}" value="${esc(tn[x.id]!=null?tn[x.id]:((S.settings.teamNames||{})[x.id]||''))}" placeholder="Team nickname (optional)">`).join('')}<button class="btn full" style="margin-top:12px" data-act="savenames">Save names</button></div>`;
-  h+=`<h2>Admin</h2><div class="card"><div class="row wrapr"><button class="btn sm" data-act="redit2">✏️ Edit route</button><button class="btn sm" data-act="tmpl">Restore original route</button><button class="btn sm" data-act="pin">Change PIN</button><button class="btn sm" data-act="lock">Lock ref tools</button></div>
+  h+=`<h2>Admin</h2><div class="card"><div class="row wrapr"><button class="btn sm" data-act="redit2">✏️ Edit route</button><button class="btn sm" data-act="tmpl">Restore original route</button></div>
     <button class="btn danger full" style="margin-top:12px" data-act="reset">Reset all scores and calls</button><div class="lockline">Reset keeps the route and team names. Use it after a practice run.</div></div>`;
   return h;
 }
@@ -681,7 +668,7 @@ document.addEventListener('change',e=>{const b=e.target.dataset&&e.target.datase
 
 function changeScore(p,hid,d){
   if(!me){whoPicker();return}
-  if(!canEditScore(p,hid)){toast(!canWrite?'View only':isLocked(hid)?'Hole locked by Owen':'You can only edit your own team');return}
+  if(!canEditScore(p,hid)){toast(!canWrite?'View only':isLocked(hid)?'Hole locked. Unlock it in the Ref tab':'Pick yourself first');return}
   const id=p+'__'+hid;let v=getScore(p,hid)+d;v=Math.max(0,Math.min(30,v));
   pend[id]=v;render();
   clearTimeout(timers[id]);
@@ -703,7 +690,7 @@ async function book(){
   if(p.k==='custom'){s=parseInt(refForm.custom,10);if(isNaN(s)||s===0)return toast('Enter the strokes for a custom call');if(!refForm.reason.trim())return toast('Say what the call is for')}
   let label=p.label;
   if(p.k==='rule'||p.k==='shot'){const hr=(holes().find(x=>x.id===(refForm.hole||curHoleId()))||{}).note||'';const r=refForm.rule||(RULES.includes(hr)?hr:'');if(!r)return toast('Pick which rule');label=p.k==='shot'?r+' (shot)':r}
-  const c={team:refForm.team,player:refForm.player,strokes:s,label:p.k==='custom'?refForm.reason.trim().slice(0,60):label,kind:p.kind,reason:p.k==='custom'?'':refForm.reason.trim().slice(0,120),hole:refForm.hole||curHoleId()||'',ts:Date.now(),dev:DEV};
+  const c={team:refForm.team,player:refForm.player,strokes:s,label:p.k==='custom'?refForm.reason.trim().slice(0,60):label,kind:p.kind,reason:p.k==='custom'?'':refForm.reason.trim().slice(0,120),hole:refForm.hole||curHoleId()||'',by:me,ts:Date.now(),dev:DEV};
   try{await backend.addCard(c)}catch(e){return}
   const who=c.player?NAMES[c.player]:teamName(teamOf(c.team));
   toast(`${who}: ${c.label} ${ptsLbl(c)}`);refForm.reason='';refForm.rule='';render(true);
@@ -711,7 +698,7 @@ async function book(){
 async function sendNote(text){
   text=(text||'').trim();if(!text)return toast('Type a message first');
   if(!canWrite)return toast('View only');
-  try{await backend.addNote({text:text.slice(0,140),ts:Date.now(),dev:DEV});toast('Sent to everyone')}catch(e){return}
+  try{await backend.addNote({text:text.slice(0,140),by:me,ts:Date.now(),dev:DEV});toast('Sent to everyone')}catch(e){return}
   ann.text='';render(true);
 }
 async function copyStandings(){
@@ -729,7 +716,6 @@ const ACTS={
   tab:el=>{tab=el.dataset.tab;if(tab!=='route')routeEdit=false;try{history.replaceState(null,'','#'+tab)}catch(e){location.hash=tab}render(true);window.scrollTo(0,0)},
   who:()=>whoPicker(),
   pick:async el=>{const p=el.dataset.p;closeModal();
-    if(p==='owen'){await refLogin();render(true);return}
     me=p;refOK=false;if(p)ls.set('pgl_me',p);else ls.del('pgl_me');ls.del('pgl_ref');
     if(p)toast('Hi '+NAMES[p]);render(true)},
   inc:el=>changeScore(el.dataset.p,selHole,+el.dataset.d),
@@ -739,7 +725,7 @@ const ACTS={
   copy:()=>copyStandings(),
   mclose:()=>closeModal(),
   closeov:()=>closeOv(),
-  unlock:async()=>{await refLogin();render(true)},
+  unlock:()=>{whoPicker()},
   rft:el=>{refForm.team=el.dataset.v;refForm.player='';render(true)},
   rfp:el=>{refForm.player=el.dataset.v;render(true)},
   rfk:el=>{refForm.preset=el.dataset.v;render(true)},
